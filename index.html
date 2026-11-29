@@ -623,7 +623,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1795279864';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1795950967';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 /* 화면 높이: 상태바가 default 인 홈 화면 앱에서는 innerHeight 가 이미 상태바를 뺀 높이다.
    키트의 fixViewport() 처럼 화면 전체와의 차이를 더하면 문서가 상태바 높이만큼 길어져
    탭바가 화면 아래로 밀려난다(아이폰 실기기에서 확인). 그래서 innerHeight 를 그대로 쓴다.
@@ -653,10 +653,12 @@ const $ = s => document.querySelector(s);
 const DEF = {
   who:  ['본인', '배우자', '자녀', '부친', '모친', '빙부', '빙모', '시부', '시모', '조부', '조모', '형제자매'],
   type: ['결혼', '장례', '돌잔치', '출산', '생일', '칠순·팔순', '입학·졸업', '개업', '이사·집들이', '승진', '위문', '기타'],
-  grp:  ['회사', '거래처', '친구', '동창', '친척', '가족', '이웃', '지인'],
+  grp:  ['회사', '거래처', '친구', '동창', '친척', '가족', '이웃', '지인', '배우자 지인'],
   amt:  [10000, 30000, 50000, 100000],
   tag:  ['현금', '계좌이체', '선물', '상품권', '화환', '답례품', '참석', '불참'],
 };
+/* 나중에 넣은 기본 항목: 이미 저장된 목록에도 한 번 끼워 넣는다(항목 관리에서 지우면 그대로 둔다) */
+const withNew = c => { if (!LS.get('newGrp1') && c.grp && !c.grp.includes('배우자 지인')) c.grp = [...c.grp, '배우자 지인']; return c; };
 const CFG = Object.assign({ api: '', theme: 'auto', pin: '', cal: true }, LS.get('cfg', {}));
 const saveCfg = () => LS.set('cfg', CFG);
 const DEMO = !CFG.api || location.hash === '#demo';
@@ -700,7 +702,7 @@ function demoRecs() {
 /* ── 상태 ── 화면은 render() 가 S 를 보고 다시 그린다 */
 const S = {
   recs: DEMO ? demoRecs() : LS.get('recs', []),
-  cats: Object.assign({}, DEF, LS.get('cats', {})),
+  cats: withNew(Object.assign({}, DEF, LS.get('cats', {}))),
   dir: LS.get('dir', 'all'), q: '', month: null,
   statTab: LS.get('statTab', 'sched'), statType: 'all', year: +TODAY.slice(0, 4),
   draft: LS.get('draft', null), calOpen: false, calM: TODAY.slice(0, 7), lastOk: null,
@@ -786,7 +788,7 @@ async function refresh() {
       if (op.op === 'save') recs.push(op.rec);
     }
     S.recs = recs; LS.set('recs', recs);
-    if (d.cats) { S.cats = Object.assign({}, DEF, d.cats); LS.set('cats', d.cats); }
+    if (d.cats) { S.cats = withNew(Object.assign({}, DEF, d.cats)); LS.set('cats', d.cats); }
     S.lastOk = new Date(); setStatus(true);
     if (!sheet.isOpen && !AppKit.editing() && tabs.current !== 'add') draw();
   } catch (e) {
@@ -810,7 +812,7 @@ async function delRec(id) {
   enqueue({ op: 'del', id }); await flush(); setStatus(!queue().length);
 }
 async function saveCats() {
-  LS.set('cats', S.cats);
+  LS.set('cats', S.cats); LS.set('newGrp1', 1);
   if (!DEMO) { try { await api('cats', { cats: S.cats }); } catch (e) { AppKit.toast('항목은 이 휴대폰에만 저장했어요. 연결되면 다시 저장해 주세요.'); } }
 }
 
