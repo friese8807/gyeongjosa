@@ -14,7 +14,7 @@
  */
 const TZ = 'Asia/Seoul';
 const CAL_ID = 'flgud9n3n59heibq2kimn7lgjo@group.calendar.google.com';   // 「개인할일」 캘린더
-const HEAD = ['id', '날짜', '구분', '이름', '누구의', '종류', '금액', '나와의 사이', '표시', '연락처', '메모', '수정시각', '캘린더'];
+const HEAD = ['id', '날짜', '구분', '이름', '누구의', '종류', '금액', '나와의 사이', '표시', '연락처', '메모', '수정시각', '캘린더', '급여정리'];
 
 function doPost(e) {
   let p = {};
@@ -38,7 +38,7 @@ function handle_(p) {
   try {
     switch (p.action) {
       case 'load': return { ok: true, data: { recs: readAll_(), cats: readCats_() } };
-      case 'save': return withLock_(() => { saveOne_(p.rec, p.cal !== false); return true; });
+      case 'save': return withLock_(() => saveOne_(p.rec, p.cal !== false, true));
       case 'del':  return withLock_(() => { delOne_(p.id); return true; });
       case 'bulk': return withLock_(() => { (p.recs || []).forEach(r => saveOne_(r, false)); return true; });
       case 'cats': return withLock_(() => { sheet_('항목').getRange('A1').setValue(JSON.stringify(p.cats || {})); return true; });
@@ -89,21 +89,29 @@ function findRow_(sh, id) {
   for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 2;
   return 0;
 }
-function saveOne_(r, cal) {
+function saveOne_(r, cal, pay) {
   if (!r || !r.id || !r.name) throw new Error('이름이 없는 기록이에요');
   const sh = sheet_('기록'), row = findRow_(sh, r.id);
+  if (sh.getRange(1, 14).getValue() !== '급여정리') sh.getRange(1, 14).setValue('급여정리').setFontWeight('bold');
   const oldEv = row ? String(sh.getRange(row, 13).getValue() || '') : '';
   const ev = cal ? syncEvent_(r, oldEv) : oldEv;
+  const oldPay = row ? String(sh.getRange(row, 14).getValue() || '') : '';
+  let payRes = { pay: '' };
+  if (pay) { try { payRes = syncPay_(r, oldPay); } catch (e) { payRes = { pay: oldPay, payMsg: '급여정리에 넣지 못했어요: ' + e.message }; } }
+  else payRes.pay = oldPay;
   const vals = [[r.id, r.date, r.dir === 'recv' ? '받음' : '보냄', r.name, r.who || '', r.type || '', Number(r.amount) || 0,
-    r.grp || '', (r.tags || []).map(t => '#' + t).join(' '), r.phone ? "'" + r.phone : '', r.memo || '', new Date(), ev]];
+    r.grp || '', (r.tags || []).map(t => '#' + t).join(' '), r.phone ? "'" + r.phone : '', r.memo || '', new Date(), ev, payRes.pay]];
   if (row) sh.getRange(row, 1, 1, HEAD.length).setValues(vals);
   else sh.getRange(sh.getLastRow() + 1, 1, 1, HEAD.length).setValues(vals);
+  return payRes;
 }
 function delOne_(id) {
   const sh = sheet_('기록'), row = findRow_(sh, id);
   if (!row) return;
   const ev = String(sh.getRange(row, 13).getValue() || '');
   if (ev) { try { findEvent_(ev)?.deleteEvent(); } catch (e) {} }
+  const pay = String(sh.getRange(row, 14).getValue() || '');
+  if (pay) { try { payRemove_(pay); } catch (e) {} }
   sh.deleteRow(row);
 }
 function readCats_() {
@@ -132,6 +140,50 @@ function syncEvent_(r, evId) {
   else { ev = calApp.createAllDayEvent(title, day, { description: desc }); }
   ev.removeAllReminders(); ev.addPopupReminder(900);   // 종일 일정 시작(자정) 15시간 전 = 전날 오전 9시
   return ev.getId();
+}
+
+/* ── 급여정리 시트 ── 보낸 경조사비를 그 달 열의 '경조사비' 칸(금액별 행)에 "이름 모친상" 처럼 적는다.
+ *  행: E열 금액(200,000 / 100,000 / 50,000 / 30,000)과 같은 줄. 같은 칸에 여럿이면 ", " 로 잇는다.
+ *  기록 시트 N열에 "열행|글" 을 남겨, 고치거나 지울 때 그 글만 빼고 다시 넣는다. 앱에서 [저장]한 건만(가져오기 제외). */
+const PAY_ID = '16x3r_GgoBdFZlA7LDpUFBlR0CZSH7pONZCD84w-E5NQ', PAY_SHEET = '01.급여정리(202108~)';
+function paySheet_() { const sh = SpreadsheetApp.openById(PAY_ID).getSheetByName(PAY_SHEET); if (!sh) throw new Error('급여정리 시트를 찾지 못했어요'); return sh; }
+function payLabel_(r) {
+  const who = r.who && r.who !== '본인' ? r.who : '';
+  const what = r.type === '장례' ? (who || '본인') + '상' : [who, r.type || '경조사'].filter(String).join(' ');
+  return (r.grp === '배우자 지인' ? '(배우자)' : '') + r.name + ' ' + what;
+}
+function payCell_(sh, date, amount) {
+  const [y, m] = date.split('-').map(Number);
+  const head = sh.getRange(3, 1, 2, sh.getLastColumn()).getDisplayValues();
+  let year = 0, col = 0;
+  for (let c = 0; c < head[0].length; c++) {
+    const yy = head[0][c].match(/(\d{4})년/); if (yy) year = +yy[1];
+    const mm = head[1][c].match(/^\s*(\d{1,2})月/);
+    if (mm && year === y && +mm[1] === m) { col = c + 1; break; }
+  }
+  if (!col) return null;
+  const lab = sh.getRange(1, 2, sh.getLastRow(), 4).getValues();          // B~E
+  let start = lab.findIndex(v => String(v[0]).trim() === '경조사비');
+  if (start < 0) throw new Error("'경조사비' 행이 없어요");
+  for (let i = start; i < lab.length && (i === start || !String(lab[i][0]).trim()); i++) {
+    if (Number(lab[i][3]) === Number(amount)) return sh.getRange(i + 1, col);
+  }
+  return null;
+}
+const payParts_ = v => String(v || '').split(/\s*,\s*/).filter(String);
+function payRemove_(saved) {
+  const [a1, label] = saved.split('|'); if (!a1 || !label) return;
+  const cell = paySheet_().getRange(a1);
+  cell.setValue(payParts_(cell.getValue()).filter(x => x !== label).join(', '));
+}
+function syncPay_(r, oldPay) {
+  if (oldPay) payRemove_(oldPay);
+  if (r.dir === 'recv' || !r.amount || !r.date) return { pay: '' };
+  const cell = payCell_(paySheet_(), r.date, r.amount);
+  if (!cell) return { pay: '', payMsg: '급여정리에 맞는 칸이 없어 넣지 않았어요(금액은 20만·10만·5만·3만 원만)' };
+  const label = payLabel_(r), parts = payParts_(cell.getValue());
+  if (!parts.includes(label)) cell.setValue(parts.concat(label).join(', '));
+  return { pay: cell.getA1Notation() + '|' + label };
 }
 
 /* 처음 한 번 [실행]해 두면 권한 허용 창이 미리 떠서 배포가 수월하다 */
