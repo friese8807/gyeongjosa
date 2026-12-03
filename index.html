@@ -272,6 +272,21 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .det .hist div{display:flex;justify-content:space-between;padding:3px 0}
 
 /* ── 통계 ── */
+.plist{background:var(--solid);border:1px solid var(--line);border-radius:16px;padding:2px 14px}
+.pr{display:grid;grid-template-columns:1fr auto;column-gap:10px;padding:10px 0;align-items:baseline}
+.pr+.pr{border-top:1px solid var(--line)}
+.pr b{font-size:15px}.pr small{text-align:right}.pr .amt{font-size:14px;grid-column:1/3;justify-self:end}.pr .amt:empty{display:none}
+.rcpt{background:var(--solid);border:1px solid var(--line);border-radius:6px;padding:18px 16px;margin-top:8px;font-variant-numeric:tabular-nums}
+.rcpt h3{margin:0;text-align:center;font-size:17px}.rcpt>p{text-align:center;margin:4px 0 0;font-size:13px}
+.rcpt hr{border:0;border-top:1.5px dashed var(--line);margin:12px 0}
+.rl{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}.rl.big{font-size:17px}
+.rh{font-size:12px;color:var(--muted);margin-bottom:4px}
+.rcpt .give{color:var(--give)}.rcpt .recv{color:var(--recv)}
+.story{background:var(--solid);border:1px solid var(--line);border-radius:18px;padding:18px 16px;margin-top:8px;text-align:center}
+.story>small{color:var(--muted)}.story p{font-size:20px;line-height:1.5;margin:6px 0 12px}.story .sumA{border:0;background:none;padding:0}
+.story.s2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 8px}.story.s2 div{display:grid;gap:2px}.story.s2 small{color:var(--muted);font-size:12px}.story.s2 b{font-size:18px}.story.s2 span{font-size:12px}
+.stack{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .yr{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px}
 .yr b{font-size:17px;min-width:70px;text-align:center}
 .chart{background:var(--solid);border:1px solid var(--line);border-radius:16px;padding:12px 8px 6px;margin:8px 0 12px}
@@ -996,11 +1011,12 @@ function readForm() {
 
 /* ── 통계 ── */
 function topStat() {
-  return `<div class="top-mid"><div class="seg">${[['sched', '일정'], ['stat', '통계']].map(([k, t]) => `<button data-stab="${k}" class="${S.statTab === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
+  return `<div class="top-mid"><div class="seg">${[['sched', '일정'], ['stat', '통계'], ['year', '연말']].map(([k, t]) => `<button data-stab="${k}" class="${S.statTab === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
 }
 const typeOk = r => S.statType === 'all' || (S.statType === 'etc' ? !['결혼', '장례'].includes(r.type) : r.type === S.statType);
 function viewStat() {
   const typeSeg = `<div class="seg wide" style="margin-top:4px">${[['all', '전체'], ['결혼', '결혼'], ['장례', '장례'], ['etc', '그 밖']].map(([k, t]) => `<button data-stype="${k}" class="${S.statType === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  if (S.statTab === 'year') return viewYear();
   if (S.statTab === 'sched') {
     const y = String(S.year), rs = S.recs.filter(r => r.date.startsWith(y) && typeOk(r));
     const cnt = Array.from({ length: 12 }, (_, i) => rs.filter(r => +r.date.slice(5, 7) === i + 1).length), mx = Math.max(...cnt, 1);
@@ -1033,6 +1049,45 @@ function viewStat() {
     <div class="sec">해마다</div>${yv.map(o => `<div class="yrow"><div class="t"><b class="num">${o.y}년</b><small>${o.g.length + o.v.length}건</small></div>${hb('g', '보냄', o.g.length + '건', sum(o.g))}${hb('r', '받음', o.v.length + '건', sum(o.v))}</div>`).join('') || '<p class="muted">기록이 없어요.</p>'}
     <div class="sec">나와의 사이별</div>${tbl(byKey('grp'))}
     ${S.statType === 'all' ? `<div class="sec">종류별</div>${tbl(byKey('type'))}` : ''}`;
+}
+/* 연말 정리: 한 해 주고받은 경조사비 합계 · 사람별 · 종류별 */
+function viewYear() {
+  const y = String(S.year), rs = S.recs.filter(r => r.date.startsWith(y));
+  const G = rs.filter(r => r.dir === 'give'), V = rs.filter(r => r.dir === 'recv'), diff = sum(V) - sum(G);
+  const group = k => { const m = {}; rs.forEach(r => { const key = r[k] || '미지정'; const o = (m[key] ||= { g: 0, v: 0, n: 0, gn: 0, vn: 0 }); if (r.dir === 'give') { o.g += +r.amount || 0; o.gn++; } else { o.v += +r.amount || 0; o.vn++; } o.n++; }); return Object.entries(m).sort((a, b) => (b[1].g + b[1].v) - (a[1].g + a[1].v)); };
+  const people = group('name'), types = group('type');
+  const nav = `<div class="yr"><button class="icbtn" data-year="-1" aria-label="이전 해">‹</button><b class="num">${y}년</b><button class="icbtn" data-year="1" aria-label="다음 해">›</button></div>`;
+  if (!rs.length) return nav + `<p class="muted" style="text-align:center;margin-top:30px">${y}년 기록이 없어요.</p>`;
+  const sgn = diff === 0 ? '0원' : (diff > 0 ? '+' : '−') + won(Math.abs(diff));
+  const pRow = ([k, o]) => `<div class="pr"><b>${esc(k)}</b><small class="muted">${o.n}건</small><span class="amt give">${o.g ? won(o.g) : ''}</span><span class="amt recv">${o.v ? won(o.v) : ''}</span></div>`;
+  const dv = window.__DV || 'A';
+  if (dv === 'B') {   // 영수증형: 한 장짜리 정산서
+    const line = (a, b, cls = '') => `<div class="rl ${cls}"><span>${a}</span><span>${b}</span></div>`;
+    return nav + `<div class="rcpt"><h3>${y}년 경조사 정산서</h3><p class="muted">${rs.length}건 · ${people.length}명</p><hr>
+      ${line('보낸 돈 ' + G.length + '건', `<b class="give">${won(sum(G))}</b>`)}${line('받은 돈 ' + V.length + '건', `<b class="recv">${won(sum(V))}</b>`)}<hr>
+      ${line('<b>차액</b>', `<b>${sgn}</b>`, 'big')}<hr><div class="rh">종류별</div>
+      ${types.map(([k, o]) => line(`${esc(k)} ${o.n}건`, `${o.g ? '<span class="give">' + won(o.g) + '</span>' : ''}${o.g && o.v ? ' / ' : ''}${o.v ? '<span class="recv">' + won(o.v) + '</span>' : ''}`)).join('')}
+      <hr><div class="rh">사람별</div>${people.map(([k, o]) => line(`${esc(k)} ${o.n}건`, `${o.g ? '<span class="give">' + won(o.g) + '</span>' : ''}${o.g && o.v ? ' / ' : ''}${o.v ? '<span class="recv">' + won(o.v) + '</span>' : ''}`)).join('')}</div>`;
+  }
+  if (dv === 'C') {   // 이야기 카드: 한 해를 문장으로
+    const byM = Array.from({ length: 12 }, (_, i) => sum(G.filter(r => +r.date.slice(5, 7) === i + 1))), topM = byM.indexOf(Math.max(...byM)) + 1;
+    const big = [...G].sort((a, b) => b.amount - a.amount)[0], tot = sum(G) || 1;
+    const tG = types.filter(([, o]) => o.g).sort((a, b) => b[1].g - a[1].g), COL = ['var(--give)', 'var(--accent)', 'var(--recv)', '#c9a227', 'var(--muted)'];
+    return nav + `<div class="story"><small>${y}년 한 해</small><p><b class="give">${G.length}번</b> 마음을 전하고<br><b class="recv">${V.length}번</b> 마음을 받았어요</p>
+      <div class="sumA"><div><small>보낸 돈</small><b class="amt give">${won(sum(G))}</b></div><div><small>받은 돈</small><b class="amt recv">${won(sum(V))}</b></div></div></div>
+      ${G.length ? `<div class="story s2"><div><small>가장 바빴던 달</small><b>${topM}월</b><span class="muted">${won(byM[topM - 1])}</span></div><div><small>가장 큰 봉투</small><b>${esc(big.name)}</b><span class="muted">${won(big.amount)} · ${esc(what(big))}</span></div></div>
+      <div class="sec">어디에 썼나</div><div class="stack">${tG.map(([k, o], i) => `<i style="width:${o.g / tot * 100}%;background:${COL[i % 5]}"></i>`).join('')}</div>
+      <div class="leg">${tG.map(([k, o], i) => `<span><i style="background:${COL[i % 5]}"></i>${esc(k)} ${Math.round(o.g / tot * 100)}%</span>`).join('')}</div>` : ''}
+      <div class="sec">사람별</div><div class="plist">${people.map(pRow).join('')}</div>`;
+  }
+  // A 표준형: 합계 카드 + 종류별 막대 + 사람별 목록
+  const m2 = Math.max(1, ...types.map(([, o]) => Math.max(o.g, o.v)));
+  return nav + `<div class="sumA"><div><small>보낸 돈 ${G.length}건</small><b class="amt give">${won(sum(G))}</b></div><div><small>받은 돈 ${V.length}건</small><b class="amt recv">${won(sum(V))}</b></div></div>
+    <p class="muted" style="text-align:center;margin:8px 0 0">받은 돈 − 보낸 돈 <b>${sgn}</b> · ${people.length}명</p>
+    <div class="sec">종류별</div>${types.map(([k, o]) => `<div class="yrow"><div class="t"><b>${esc(k)}</b><small>${o.n}건</small></div>
+      ${o.g ? `<div class="hb g"><span class="muted">보냄</span><i><em style="width:${o.g / m2 * 100}%"></em></i><span class="amt give">${won(o.g)}</span></div>` : ''}
+      ${o.v ? `<div class="hb r"><span class="muted">받음</span><i><em style="width:${o.v / m2 * 100}%"></em></i><span class="amt recv">${won(o.v)}</span></div>` : ''}</div>`).join('')}
+    <div class="sec">사람별 ${people.length}명</div><div class="plist">${people.map(pRow).join('')}</div>`;
 }
 function thanksText(r) {
   const t = r.type === '장례' ? `${r.name}님, 이번에 마음 써 주셔서 깊이 감사드립니다. 덕분에 잘 모셨습니다.`
