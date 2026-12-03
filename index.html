@@ -276,17 +276,6 @@ body{word-break:keep-all;overflow-wrap:anywhere}
 .pr{display:grid;grid-template-columns:1fr auto;column-gap:10px;padding:10px 0;align-items:baseline}
 .pr+.pr{border-top:1px solid var(--line)}
 .pr b{font-size:15px}.pr small{text-align:right}.pr .amt{font-size:14px;grid-column:1/3;justify-self:end}.pr .amt:empty{display:none}
-.rcpt{background:var(--solid);border:1px solid var(--line);border-radius:6px;padding:18px 16px;margin-top:8px;font-variant-numeric:tabular-nums}
-.rcpt h3{margin:0;text-align:center;font-size:17px}.rcpt>p{text-align:center;margin:4px 0 0;font-size:13px}
-.rcpt hr{border:0;border-top:1.5px dashed var(--line);margin:12px 0}
-.rl{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}.rl.big{font-size:17px}
-.rh{font-size:12px;color:var(--muted);margin-bottom:4px}
-.rcpt .give{color:var(--give)}.rcpt .recv{color:var(--recv)}
-.story{background:var(--solid);border:1px solid var(--line);border-radius:18px;padding:18px 16px;margin-top:8px;text-align:center}
-.story>small{color:var(--muted)}.story p{font-size:20px;line-height:1.5;margin:6px 0 12px}.story .sumA{border:0;background:none;padding:0}
-.story.s2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 8px}.story.s2 div{display:grid;gap:2px}.story.s2 small{color:var(--muted);font-size:12px}.story.s2 b{font-size:18px}.story.s2 span{font-size:12px}
-.stack{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}
-.leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .yr{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 2px}
 .yr b{font-size:17px;min-width:70px;text-align:center}
 .chart{background:var(--solid);border:1px solid var(--line);border-radius:16px;padding:12px 8px 6px;margin:8px 0 12px}
@@ -659,7 +648,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796284451';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796284584';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 /* 화면 높이: 상태바가 default 인 홈 화면 앱에서는 innerHeight 가 이미 상태바를 뺀 높이다.
    키트의 fixViewport() 처럼 화면 전체와의 차이를 더하면 문서가 상태바 높이만큼 길어져
    탭바가 화면 아래로 밀려난다(아이폰 실기기에서 확인). 그래서 innerHeight 를 그대로 쓴다.
@@ -1060,27 +1049,7 @@ function viewYear() {
   if (!rs.length) return nav + `<p class="muted" style="text-align:center;margin-top:30px">${y}년 기록이 없어요.</p>`;
   const sgn = diff === 0 ? '0원' : (diff > 0 ? '+' : '−') + won(Math.abs(diff));
   const pRow = ([k, o]) => `<div class="pr"><b>${esc(k)}</b><small class="muted">${o.n}건</small><span class="amt give">${o.g ? won(o.g) : ''}</span><span class="amt recv">${o.v ? won(o.v) : ''}</span></div>`;
-  const dv = window.__DV || 'A';
-  if (dv === 'B') {   // 영수증형: 한 장짜리 정산서
-    const line = (a, b, cls = '') => `<div class="rl ${cls}"><span>${a}</span><span>${b}</span></div>`;
-    return nav + `<div class="rcpt"><h3>${y}년 경조사 정산서</h3><p class="muted">${rs.length}건 · ${people.length}명</p><hr>
-      ${line('보낸 돈 ' + G.length + '건', `<b class="give">${won(sum(G))}</b>`)}${line('받은 돈 ' + V.length + '건', `<b class="recv">${won(sum(V))}</b>`)}<hr>
-      ${line('<b>차액</b>', `<b>${sgn}</b>`, 'big')}<hr><div class="rh">종류별</div>
-      ${types.map(([k, o]) => line(`${esc(k)} ${o.n}건`, `${o.g ? '<span class="give">' + won(o.g) + '</span>' : ''}${o.g && o.v ? ' / ' : ''}${o.v ? '<span class="recv">' + won(o.v) + '</span>' : ''}`)).join('')}
-      <hr><div class="rh">사람별</div>${people.map(([k, o]) => line(`${esc(k)} ${o.n}건`, `${o.g ? '<span class="give">' + won(o.g) + '</span>' : ''}${o.g && o.v ? ' / ' : ''}${o.v ? '<span class="recv">' + won(o.v) + '</span>' : ''}`)).join('')}</div>`;
-  }
-  if (dv === 'C') {   // 이야기 카드: 한 해를 문장으로
-    const byM = Array.from({ length: 12 }, (_, i) => sum(G.filter(r => +r.date.slice(5, 7) === i + 1))), topM = byM.indexOf(Math.max(...byM)) + 1;
-    const big = [...G].sort((a, b) => b.amount - a.amount)[0], tot = sum(G) || 1;
-    const tG = types.filter(([, o]) => o.g).sort((a, b) => b[1].g - a[1].g), COL = ['var(--give)', 'var(--accent)', 'var(--recv)', '#c9a227', 'var(--muted)'];
-    return nav + `<div class="story"><small>${y}년 한 해</small><p><b class="give">${G.length}번</b> 마음을 전하고<br><b class="recv">${V.length}번</b> 마음을 받았어요</p>
-      <div class="sumA"><div><small>보낸 돈</small><b class="amt give">${won(sum(G))}</b></div><div><small>받은 돈</small><b class="amt recv">${won(sum(V))}</b></div></div></div>
-      ${G.length ? `<div class="story s2"><div><small>가장 바빴던 달</small><b>${topM}월</b><span class="muted">${won(byM[topM - 1])}</span></div><div><small>가장 큰 봉투</small><b>${esc(big.name)}</b><span class="muted">${won(big.amount)} · ${esc(what(big))}</span></div></div>
-      <div class="sec">어디에 썼나</div><div class="stack">${tG.map(([k, o], i) => `<i style="width:${o.g / tot * 100}%;background:${COL[i % 5]}"></i>`).join('')}</div>
-      <div class="leg">${tG.map(([k, o], i) => `<span><i style="background:${COL[i % 5]}"></i>${esc(k)} ${Math.round(o.g / tot * 100)}%</span>`).join('')}</div>` : ''}
-      <div class="sec">사람별</div><div class="plist">${people.map(pRow).join('')}</div>`;
-  }
-  // A 표준형: 합계 카드 + 종류별 막대 + 사람별 목록
+  // 합계 카드 + 종류별 막대 + 사람별 목록 (시안 A)
   const m2 = Math.max(1, ...types.map(([, o]) => Math.max(o.g, o.v)));
   return nav + `<div class="sumA"><div><small>보낸 돈 ${G.length}건</small><b class="amt give">${won(sum(G))}</b></div><div><small>받은 돈 ${V.length}건</small><b class="amt recv">${won(sum(V))}</b></div></div>
     <p class="muted" style="text-align:center;margin:8px 0 0">받은 돈 − 보낸 돈 <b>${sgn}</b> · ${people.length}명</p>
