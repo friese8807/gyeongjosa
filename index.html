@@ -58,6 +58,8 @@ body{margin:0;height:var(--app-h,100%);overflow:hidden;display:flex;flex-directi
 .ak-tabs button.on{color:var(--accent)}
 /* 아이폰은 16px 보다 작은 입력칸을 누르면 화면을 확대한다 */
 input,select,textarea{font-size:16px}
+/* 키보드가 올라와 있는 동안 아래 여백 (AppKit.keyboardSafe) */
+body.kb #sc{padding-bottom:50vh}
 button{touch-action:manipulation}
 
 /* ── 2. 로딩 ── */
@@ -438,6 +440,16 @@ const AppKit = (() => {
     };
   }
   function spin(el, p) { el = $(el); el?.classList.add('ak-spin'); const off = () => el?.classList.remove('ak-spin'); p.then(off, off); return p; }
+  /* 입력칸이 화면 아래쪽이면 키보드에 가려 누를 수 없었다(개찰알림 설정 탭) → 누르는 동안 아래 여백을 늘리고 그 칸을 가운데로 */
+  function keyboardSafe(view = '#sc') {
+    const sel = view + ' input,' + view + ' select,' + view + ' textarea';
+    document.addEventListener('focusin', e => {
+      if (!e.target.matches?.(sel)) return;
+      document.body.classList.add('kb');
+      setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+    });
+    document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement?.matches?.(sel)) document.body.classList.remove('kb'); }, 200));
+  }
   function setBusy({ label, emoji } = {}) { if (label) busyLabel = label; if (emoji) busyEmoji = emoji; }
 
   let toastTm = 0;
@@ -493,7 +505,9 @@ const AppKit = (() => {
       onPrev: () => { const i = ids.indexOf(cur); if (i > 0) go(ids[i - 1], -1); },
     });
     go(cur, 0);
-    return { go, get current() { return cur; } };
+    /* 배경 새로고침용 다시 그리기: go() 는 scrollTop 을 0 으로 만든다 → 1분마다 목록이 맨 위로 튕겼다. redraw() 는 보던 위치를 지킨다 */
+    function redraw() { const top = view.scrollTop; render(cur); view.scrollTop = top; }
+    return { go, redraw, get current() { return cur; } };
   }
 
   /* ── 4. 바텀시트 ── 손잡이(.ak-grab)를 끌어내리거나 바깥을 누르면 닫힌다 */
@@ -625,12 +639,12 @@ const AppKit = (() => {
     return { dev, via };
   }
 
-  return { fixViewport, bootDone, track, wrap, spin, setBusy, toast, swipe, tabs, sheet, autoUpdate, env, standalone,
+  return { fixViewport, bootDone, track, wrap, spin, keyboardSafe, setBusy, toast, swipe, tabs, sheet, autoUpdate, env, standalone,
     store, esc, pad, num, krw, signed, kstDate, addDays, hhmm, poll, editing, sequence, showErrors, sure, copy, buzz, toJpeg, device };
 })();
 </script>
 <script>
-const BUILD = '1796026108';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796284451';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 /* 화면 높이: 상태바가 default 인 홈 화면 앱에서는 innerHeight 가 이미 상태바를 뺀 높이다.
    키트의 fixViewport() 처럼 화면 전체와의 차이를 더하면 문서가 상태바 높이만큼 길어져
    탭바가 화면 아래로 밀려난다(아이폰 실기기에서 확인). 그래서 innerHeight 를 그대로 쓴다.
@@ -826,7 +840,7 @@ async function saveCats() {
 
 /* ═══ 화면 ═══ */
 const sheet = AppKit.sheet('#sheet');
-function draw() { tabs.go(tabs.current, 0); }
+function draw() { tabs.redraw(); }   // 보던 위치 지키기 (탭을 바꿀 때만 맨 위로)
 
 function filtered() {
   const q = S.q.trim().toLowerCase();
@@ -1051,6 +1065,7 @@ function viewSet() {
 /* ── 맨 위 줄 ── */
 function topSet() { return `<h1 class="ttl">설정</h1>`; }
 
+AppKit.keyboardSafe();
 const tabs = AppKit.tabs({
   ids: ['list', 'add', 'stat', 'set'], remember: 'gyeongjosa.tab',
   render(id) {
