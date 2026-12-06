@@ -399,12 +399,18 @@ const AppKit = (() => {
       const portraitH = Math.max(screen.height, screen.width);
       const raw = innerHeight < innerWidth ? 0 : portraitH - innerHeight;
       gap = standalone() && raw > 0 && raw < 160 ? raw : 0;
-      root.style.setProperty('--app-h', (innerHeight + gap) + 'px');
+      if (gap) root.style.setProperty('--app-h', (innerHeight + gap) + 'px'); else root.style.removeProperty('--app-h');   // 보정이 없으면 CSS 100% 가 실제 화면 높이를 스스로 따라간다(아이폰이 resize 를 빠뜨려도 안 잘림)
       root.classList.toggle('standalone', standalone());
     };
     set();
     addEventListener('resize', set);
     addEventListener('orientationchange', () => setTimeout(set, 300));
+    /* 하단 메뉴 잘림(2026-12): 아이폰 홈 화면 앱은 앱 복귀·키보드 닫힘 뒤 크기 알림을 빠뜨리거나 화면을 밀린 채 둔다 → 다시 재고 밀림을 0으로 */
+    const settle = () => { set(); if (scrollY || root.scrollTop || document.body.scrollTop) { scrollTo(0, 0); root.scrollTop = 0; document.body.scrollTop = 0; } };
+    const later = () => [60, 400, 1000].forEach(ms => setTimeout(settle, ms));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
+    addEventListener('pageshow', later);
+    document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) settle(); }, 300));
   }
 
   /* ── 2. 로딩 ── */
@@ -648,14 +654,14 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796284584';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796519426';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 /* 화면 높이: 상태바가 default 인 홈 화면 앱에서는 innerHeight 가 이미 상태바를 뺀 높이다.
    키트의 fixViewport() 처럼 화면 전체와의 차이를 더하면 문서가 상태바 높이만큼 길어져
    탭바가 화면 아래로 밀려난다(아이폰 실기기에서 확인). 그래서 innerHeight 를 그대로 쓴다.
    혹시 아래에 틈이 남아도 html 배경(탭바 색)이 이어져 보이게 가린다. */
 function fitHeight() {
   const h = innerHeight;
-  document.documentElement.style.setProperty('--app-h', h + 'px');
+  void h; document.documentElement.style.removeProperty('--app-h');   // CSS 100% 가 화면 높이를 스스로 따라가게(아이폰이 resize 를 빠뜨려도 안 잘림)
   document.documentElement.classList.toggle('standalone', AppKit.standalone());
 }
 fitHeight();
