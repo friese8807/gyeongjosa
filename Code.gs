@@ -16,6 +16,33 @@ const TZ = 'Asia/Seoul';
 const CAL_ID = 'flgud9n3n59heibq2kimn7lgjo@group.calendar.google.com';   // 「개인할일」 캘린더
 const HEAD = ['id', '날짜', '구분', '이름', '누구의', '종류', '금액', '나와의 사이', '표시', '연락처', '메모', '수정시각', '캘린더', '급여정리'];
 
+/* 속도(2026-12, 올포오션과 같은 방법): Utilities.formatDate 는 부를 때마다 구글 서버를 거쳐 느리다(목록 수백 줄이면 수십 초).
+   1990년 이후 한국 시각은 늘 UTC+9 라 계산으로 바로 만들고, 그 전(시트의 '시각만' 칸 = 1899-12-30)이나 처음 보는 형식은 Utilities 로 하고 결과를 기억한다 */
+var kstF0_ = {};
+function kstFmt_(d, f) {
+  var t = (d instanceof Date ? d : new Date(d)).getTime();
+  if (t > 6.3e11) {
+    var z = new Date(t + 324e5), x = z.toISOString(), Y = x.slice(0, 4), M = x.slice(5, 7), D = x.slice(8, 10), h = x.slice(11, 13), m = x.slice(14, 16), s = x.slice(17, 19);
+    switch (f) {
+      case 'yyyy-MM-dd': return Y + '-' + M + '-' + D;
+      case 'yyyyMMdd': return Y + M + D;
+      case 'yyyyMMddHHmm': return Y + M + D + h + m;
+      case 'yyyy-MM-dd HH:mm': return Y + '-' + M + '-' + D + ' ' + h + ':' + m;
+      case 'yyyy-MM-dd HH:mm:ss': return Y + '-' + M + '-' + D + ' ' + h + ':' + m + ':' + s;
+      case "yyyy-MM-dd'T'HH:mm": return Y + '-' + M + '-' + D + 'T' + h + ':' + m;
+      case "yyyy-MM-dd'T'HH:mm:ss": return Y + '-' + M + '-' + D + 'T' + h + ':' + m + ':' + s;
+      case 'MM/dd HH:mm': return M + '/' + D + ' ' + h + ':' + m;
+      case 'MM-dd HH:mm': return M + '-' + D + ' ' + h + ':' + m;
+      case 'HH:mm': return h + ':' + m;
+      case 'HH:mm:ss': return h + ':' + m + ':' + s;
+      case 'H': return String(+h);
+      case 'u': return String(z.getUTCDay() || 7);
+    }
+  }
+  var k = f + '|' + t;
+  return kstF0_[k] || (kstF0_[k] = Utilities.formatDate(new Date(t), 'Asia/Seoul', f));
+}
+
 function doPost(e) {
   let p = {};
   try { p = JSON.parse(e.postData.contents); } catch (err) {}
@@ -64,7 +91,7 @@ function sheet_(name) {
   }
   return sh;
 }
-const fmtDate_ = v => v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || '').trim().replace(/[./]/g, '-');
+const fmtDate_ = v => v instanceof Date ? kstFmt_(v, 'yyyy-MM-dd') : String(v || '').trim().replace(/[./]/g, '-');
 
 function readAll_() {
   const sh = sheet_('기록'), n = sh.getLastRow() - 1;
@@ -127,7 +154,7 @@ function findEvent_(id) {
   return null;
 }
 function syncEvent_(r, evId) {
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const today = kstFmt_(new Date(), 'yyyy-MM-dd');
   const calApp = cal_();
   let ev = evId ? findEvent_(evId) : null;
   if (ev && ev.getOriginalCalendarId() !== calApp.getId()) { try { ev.deleteEvent(); } catch (e) {} ev = null; }   // 다른 캘린더에 있던 일정은 지우고 새로 만든다
